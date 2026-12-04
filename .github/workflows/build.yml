@@ -1,50 +1,51 @@
 name: AAYUZEH AUTO LIVE V2 APK Build
 
-on:
-workflow_dispatch:
-push:
-branches:
-- main
+"on":
+  workflow_dispatch:
+  push:
+    branches:
+      - main
 
 jobs:
-build:
-runs-on: ubuntu-latest
+  build:
+    runs-on: ubuntu-latest
 
-steps:
-  - name: Checkout repository
-    uses: actions/checkout@v4
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
-  - name: Set up Java 17
-    uses: actions/setup-java@v4
-    with:
-      distribution: temurin
-      java-version: '17'
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
-  - name: Set up Android SDK
-    uses: android-actions/setup-android@v3
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
 
-  - name: Extract Android project
-    run: |
-      mkdir -p project
-      unzip -o AayuzehAutoLive-Android-Project.zip -d project
-      echo "Extracted files:"
-      find project -maxdepth 3 -type f | head -50
+      - name: Extract project
+        run: |
+          mkdir -p project
+          unzip -o AayuzehAutoLive-Android-Project.zip -d project
 
-  - name: Locate Gradle project
-    run: |
-      find project -name settings.gradle -o -name settings.gradle.kts
-      find project -name gradlew
+      - name: Find project
+        run: |
+          find project -name gradlew
 
-  - name: Build APK
-    run: |
-      PROJECT_DIR=$(dirname "$(find project -name gradlew | head -1)")
-      chmod +x "$PROJECT_DIR/gradlew"
-      cd "$PROJECT_DIR"
-      ./gradlew assembleDebug --stacktrace
+      - name: Build APK
+        run: |
+          GRADLEW=$(find project -name gradlew | head -1)
+          if [ -z "$GRADLEW" ]; then
+            echo "Gradle wrapper not found"
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$GRADLEW")
+          chmod +x "$GRADLEW"
+          cd "$PROJECT_DIR"
+          ./gradlew assembleDebug
 
-  - name: Upload APK
-    uses: actions/upload-artifact@v4
-    with:
-      name: AAYUZEH-AUTO-LIVE-V2-APK
-      path: project/**/build/outputs/apk/debug/*.apk
-      if-no-files-found: error
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AAYUZEH-AUTO-LIVE-V2-APK
+          path: project/**/build/outputs/apk/debug/*.apk
