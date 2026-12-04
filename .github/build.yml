@@ -1,0 +1,111 @@
+name: AAYUZEH AUTO LIVE V2 APK Build
+
+"on":
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK
+        shell: bash
+        run: |
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager not found"
+            find "$ANDROID_HOME" -name sdkmanager
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --licenses || true
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-34"
+
+      - name: Extract Android project
+        shell: bash
+        run: |
+          mkdir -p project
+          ZIP_FILE=$(find . -maxdepth 3 -type f -iname 'AayuzehAutoLive-Android-Project*.zip' | head -n 1)
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: Could not find AayuzehAutoLive-Android-Project ZIP file."
+            echo "ZIP files in repository:"
+            find . -type f -iname '*.zip'
+            exit 1
+          fi
+
+          echo "Using ZIP: $ZIP_FILE"
+          unzip -o "$ZIP_FILE" -d project
+
+      - name: Locate Android project
+        shell: bash
+        run: |
+          PROJECT_DIR=$(find project -type f \( -name settings.gradle.kts -o -name settings.gradle \) -print -quit | xargs -r dirname)
+
+          if [ -z "$PROJECT_DIR" ] || [ ! -f "$PROJECT_DIR/gradlew" ]; then
+            echo "ERROR: Could not locate Gradle project or gradlew."
+            find project -maxdepth 5 -type f | head -n 100
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Found Android project at: $PROJECT_DIR"
+
+      - name: Fix Java and Kotlin JVM target compatibility
+        shell: bash
+        run: |
+          APP_GRADLE="$PROJECT_DIR/app/build.gradle.kts"
+
+          if [ ! -f "$APP_GRADLE" ]; then
+            echo "ERROR: app/build.gradle.kts not found at $APP_GRADLE"
+            exit 1
+          fi
+
+          cat >> "$APP_GRADLE" <<'GRADLE'
+
+          // CI compatibility fix: use Java 17 for both Java and Kotlin compilation.
+          android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+          }
+
+          tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          GRADLE
+
+          echo "Applied Java/Kotlin JVM target 17 settings."
+
+      - name: Build Android APK
+        shell: bash
+        run: |
+          cd "$PROJECT_DIR"
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AAYUZEH-AUTO-LIVE-debug-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
