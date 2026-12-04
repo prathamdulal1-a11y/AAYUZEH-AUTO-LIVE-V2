@@ -23,22 +23,49 @@ jobs:
       - name: Install Android SDK
         run: |
           export ANDROID_HOME=/usr/local/lib/android/sdk
-
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -1)
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -1)
 
           if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: sdkmanager not found"
-            find "$ANDROID_HOME" -name sdkmanager
+            echo "sdkmanager not found"
             exit 1
           fi
 
-          echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
           echo "$(dirname "$SDKMANAGER")" >> $GITHUB_PATH
+          echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
           echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
 
           yes | "$SDKMANAGER" --licenses || true
 
           "$SDKMANAGER" --install \
             "platform-tools" \
-            "platforms;android-34" \
-           
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Extract Android project
+        run: |
+          unzip -o AayuzehAutoLive-Android-Project.zip -d project
+
+      - name: Locate Gradle project
+        run: |
+          GRADLEW=$(find project -name gradlew -type f | head -1)
+
+          if [ -z "$GRADLEW" ]; then
+            echo "Gradle wrapper not found"
+            exit 1
+          fi
+
+          echo "GRADLEW=$GRADLEW" >> $GITHUB_ENV
+
+      - name: Build Android APK
+        run: |
+          PROJECT_DIR=$(dirname "$GRADLEW")
+          chmod +x "$GRADLEW"
+          cd "$PROJECT_DIR"
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AAYUZEH-AUTO-LIVE-V2-APK
+          path: project/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
