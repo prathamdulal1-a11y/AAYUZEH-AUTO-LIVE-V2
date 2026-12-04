@@ -24,10 +24,10 @@ jobs:
         run: |
           export ANDROID_HOME=/usr/local/lib/android/sdk
 
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -1)
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -1)
 
           if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: sdkmanager not found"
+            echo "sdkmanager not found"
             exit 1
           fi
 
@@ -42,46 +42,42 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
       - name: Extract Android project
         run: |
           mkdir -p project
 
-          ZIP_FILE="AayuzehAutoLive-Android-Project (2) (1).zip"
+          ZIP_FILE=$(find . -maxdepth 1 -type f -iname '*.zip' | head -1)
 
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "ERROR: ZIP file not found"
-            echo "Files in repository:"
-            ls -lah
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Project ZIP not found"
             exit 1
           fi
 
-          echo "Extracting: $ZIP_FILE"
           unzip -o "$ZIP_FILE" -d project
 
-      - name: Locate Gradle project
+      - name: Locate Android project
         run: |
-          echo "Searching for Gradle wrapper..."
+          SETTINGS=$(find project -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -1)
 
-          GRADLEW=$(find project -type f -name gradlew | head -1)
-
-          if [ -z "$GRADLEW" ]; then
-            echo "ERROR: gradlew not found"
-            find project -maxdepth 5 -type f
+          if [ -z "$SETTINGS" ]; then
+            echo "Gradle settings file not found"
             exit 1
           fi
 
-          echo "Found: $GRADLEW"
-          echo "GRADLEW=$GRADLEW" >> $GITHUB_ENV
+          PROJECT_DIR=$(dirname "$SETTINGS")
+
+          echo "Project directory: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
 
       - name: Build Android APK
         run: |
-          PROJECT_DIR=$(dirname "$GRADLEW")
-
-          chmod +x "$GRADLEW"
-
           cd "$PROJECT_DIR"
-
-          ./gradlew assembleDebug --stacktrace
+          gradle assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
