@@ -23,10 +23,11 @@ jobs:
       - name: Install Android SDK
         run: |
           export ANDROID_HOME=/usr/local/lib/android/sdk
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -1)
+
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -1)
 
           if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager not found"
+            echo "ERROR: sdkmanager not found"
             exit 1
           fi
 
@@ -43,24 +44,43 @@ jobs:
 
       - name: Extract Android project
         run: |
-          unzip -o AayuzehAutoLive-Android-Project.zip -d project
+          mkdir -p project
 
-      - name: Locate Gradle project
-        run: |
-          GRADLEW=$(find project -name gradlew -type f | head -1)
+          ZIP_FILE="AayuzehAutoLive-Android-Project (2) (1).zip"
 
-          if [ -z "$GRADLEW" ]; then
-            echo "Gradle wrapper not found"
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: ZIP file not found"
+            echo "Files in repository:"
+            ls -lah
             exit 1
           fi
 
+          echo "Extracting: $ZIP_FILE"
+          unzip -o "$ZIP_FILE" -d project
+
+      - name: Locate Gradle project
+        run: |
+          echo "Searching for Gradle wrapper..."
+
+          GRADLEW=$(find project -type f -name gradlew | head -1)
+
+          if [ -z "$GRADLEW" ]; then
+            echo "ERROR: gradlew not found"
+            find project -maxdepth 5 -type f
+            exit 1
+          fi
+
+          echo "Found: $GRADLEW"
           echo "GRADLEW=$GRADLEW" >> $GITHUB_ENV
 
       - name: Build Android APK
         run: |
           PROJECT_DIR=$(dirname "$GRADLEW")
+
           chmod +x "$GRADLEW"
+
           cd "$PROJECT_DIR"
+
           ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK
@@ -69,3 +89,4 @@ jobs:
           name: AAYUZEH-AUTO-LIVE-V2-APK
           path: project/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 7
